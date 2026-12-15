@@ -11,3 +11,6 @@ venv/
 *.egg-info/
 dist/
 build/
+
+# Local junk (added 2026-12-14)
+*.log
