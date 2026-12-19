@@ -41,6 +41,7 @@ from django.db.models import Q
 from apps.accounts.models import User
 from apps.courses.models import StudentUnit
 from apps.timetable.models import AcademicTerm, TimetableSlot
+from apps.units.naming import class_unit_code
 
 # 0=Sunday..6=Saturday, the convention the attendance backend uses (JS Date#getDay()).
 DAY_TO_INDEX = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
@@ -148,7 +149,7 @@ def get_lecturer_units(staff_number: str, fallback_name: str = "") -> LecturerUn
         key = (str(unit.id), group_key(slot.class_group))
         entry = sections.setdefault(key, {
             "unit_id": unit.id,
-            "code": section_code(unit.code, slot.class_group),
+            "code": section_code(class_unit_code(unit), slot.class_group),
             "unit_code": unit.code,
             "group": group_label(slot.class_group) or None,
             "name": unit.name,
@@ -371,7 +372,7 @@ def get_student_units(registration_number: str) -> StudentUnits | None:
 
         for class_group in wanted:
             gkey = group_key(class_group)
-            code = section_code(unit.code, class_group)
+            code = section_code(class_unit_code(unit), class_group)
             if code in sections:
                 continue
             section_slots = [s for s in unit_slots if group_key(s.class_group) == gkey] if not group_required else []

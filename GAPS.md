@@ -91,3 +91,10 @@ Use `B-` for items the backend should act on, and `F-` for items the frontend sh
 - **What changed:** a department may have two units with one code and different names (units migration 0002: unique on department + code + name). The Generator publishes both (`generator/publish/` matches a session's unit by code, and by `unit_name` when the timetable uses the code for two units). Portal sync (`courses/sync/portal/`, `sync/manual/`) matches a registered unit by code and, when more than one unit has that code, by the portal's unit name, so a student gets only their own unit's classes. Lists of units (`my-courses/`, `schedule/me/` `units`) may show the same code twice, with different names.
 - **Why it matters:** screens that key lists by unit code should key by unit id.
 - **Done when:** nothing further.
+
+### F-2 · Low · Smart Attendance gets two classes when one code is two units
+- **Raised:** 2026-12-19, backend   **Status:** done (no app change needed)
+- **What changed:** `integrations/attendance/lecturer-units/`, `student-units/` and the reschedule push name a class by `class_unit_code`: the plain code, except a second unit with the same code, tagged from its name: `"DIIT 0275 (CA)"` (and `"DIIT 0275 (CA) GR A"` for a group). The oldest unit with the code keeps the plain code, so Attendance's existing classes stay as they are. `unit_code` stays the plain code.
+- **Why it matters:** Attendance keeps classes by this code (unique): its lecturer and student units pages now show both units, each with its own name, students and times.
+- **Done when:** nothing further.
+

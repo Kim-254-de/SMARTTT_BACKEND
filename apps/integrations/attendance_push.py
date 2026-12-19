@@ -28,6 +28,7 @@ from django.conf import settings
 from django.db import transaction
 
 from apps.integrations.services import section_code
+from apps.units.naming import class_unit_code
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,7 @@ def timetable_change_payload(slot) -> dict:
     lecturer = getattr(slot, "lecturer", None)
     user = getattr(lecturer, "user", None) if lecturer else None
     staff_number = (getattr(user, "university_id", "") or "").strip().upper() or None
-    unit_codes = [section_code(slot.unit.code, slot.class_group)] if slot.unit else []
+    unit_codes = [section_code(class_unit_code(slot.unit), slot.class_group)] if slot.unit else []
     return {"staff_number": staff_number, "unit_codes": unit_codes}
 
 

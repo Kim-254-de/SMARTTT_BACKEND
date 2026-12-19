@@ -234,3 +234,17 @@ class AttendanceLecturerUnitsTests(APITestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIsNone(res.data["term"])
         self.assertEqual(res.data["units"], [])
+
+    def test_one_code_for_two_units_is_two_classes_for_attendance(self):
+        # The older unit keeps its code; the newer one is told apart by a tag from its name.
+        desktop = self._unit("DIIT 0275", "Desktop Applications Development")
+        accounts = self._unit("DIIT 0275", "Computerized Accounting")
+        self._slot(desktop, day="mon", lecturer=self.lecturer)
+        self._slot(accounts, day="wed", lecturer=self.lecturer)
+        self._register(accounts, 2)
+        units = {u["code"]: u for u in self._get(staff_number="STF/0001").data["units"]}
+        self.assertEqual(set(units), {"DIIT 0275", "DIIT 0275 (CA)"})
+        self.assertEqual(units["DIIT 0275 (CA)"]["name"], "Computerized Accounting")
+        self.assertEqual(units["DIIT 0275 (CA)"]["registered_students"], 2)
+        self.assertEqual(units["DIIT 0275"]["registered_students"], 0)
+        self.assertEqual([s["day_of_week"] for s in units["DIIT 0275 (CA)"]["slots"]], [3])
