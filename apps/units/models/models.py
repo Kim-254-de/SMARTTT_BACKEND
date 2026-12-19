@@ -14,7 +14,9 @@ class Unit(models.Model):
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="active")
 
     class Meta:
-        unique_together = (("department", "code"), ("department", "name"))
+        # One code may stand for two units of a department ("DIIT 0275": Desktop Applications
+        # Development, and Computerized Accounting): they differ by name.
+        unique_together = (("department", "code", "name"),)
         indexes = [models.Index(fields=["department", "code"])]
 
     def __str__(self):

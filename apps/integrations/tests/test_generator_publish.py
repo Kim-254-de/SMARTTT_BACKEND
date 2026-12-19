@@ -319,3 +319,42 @@ class GeneratorLecturerAndTermTests(PublishCase):
         self.assertEqual((res.data["is_current"], res.data["made_current"]), (False, False))
         current.refresh_from_db()
         self.assertTrue(current.is_current)
+
+
+@override_settings(GENERATOR_API_KEY=KEY, ATTENDANCE_BASE_URL="", ATTENDANCE_API_KEY="")
+class OneCodeTwoUnitsTests(PublishCase):
+    """A department uses one code for two units; each keeps its own name and classes."""
+
+    def two(self):
+        return [
+            self.session("DIIT0275-MAIN-1", unit_code="DIIT 0275", unit_name="Desktop Applications Development", group_label=None),
+            self.session(
+                "DIIT0275.DCOMPCOMPUTERIZE-MAIN-1", unit_code="DIIT 0275", unit_name="Computerized Accounting",
+                group_label=None, day_of_week="WED",
+            ),
+        ]
+
+    def test_publishes_two_units_under_one_code(self):
+        self.assertEqual(self.post(self.payload(self.two())).status_code, 201)
+        units = Unit.objects.filter(code="DIIT 0275").order_by("name")
+        self.assertEqual([u.name for u in units], ["Computerized Accounting", "Desktop Applications Development"])
+        for u in units:
+            self.assertEqual(TimetableSlot.objects.filter(unit=u).count(), 1)
+        self.assertEqual(TimetableSlot.objects.get(unit__name="Computerized Accounting").day_of_week, "wed")
+        # A second version finds the same two units.
+        self.assertEqual(self.post(self.payload(self.two(), version=2, based_on=1)).status_code, 201)
+        self.assertEqual(Unit.objects.filter(code="DIIT 0275").count(), 2)
+
+    def test_a_unit_known_only_by_its_code_takes_the_first_name(self):
+        Unit.objects.create(code="DIIT 0275", name="DIIT 0275", credit_hours=3, department=self.cs)
+        self.assertEqual(self.post(self.payload(self.two())).status_code, 201)
+        self.assertEqual(
+            sorted(Unit.objects.filter(code="DIIT 0275").values_list("name", flat=True)),
+            ["Computerized Accounting", "Desktop Applications Development"],
+        )
+
+    def test_a_code_with_one_name_keeps_matching_by_code(self):
+        # The timetable spells it differently: still the one COSC 103.
+        self.assertEqual(self.post(self.payload([self.session(unit_name="Intro to Computer Applications")])).status_code, 201)
+        self.assertEqual(Unit.objects.filter(code="COSC 103").count(), 1)
+        self.assertEqual(TimetableSlot.objects.get().unit_id, self.cosc.pk)
