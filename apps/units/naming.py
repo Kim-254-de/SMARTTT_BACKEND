@@ -32,3 +32,32 @@ def same_name(a: str, b: str) -> bool:
     if not x or not y:
         return True
     return len(x & y) / min(len(x), len(y)) >= 0.6
+
+
+_SMALL = {"and", "the", "of", "in", "to", "for", "on", "with", "a", "an"}
+
+
+def _tag(name: str) -> str:
+    """'Computerized Accounting' -> 'CA'; 'Desktop Applications Development' -> 'DAD'."""
+    words = [w for w in re.split(r"[^A-Za-z]+", name or "") if w and w.lower() not in _SMALL]
+    return "".join(w[0] for w in words).upper()[:4] or compact(name)[:4]
+
+
+def class_unit_code(unit) -> str:
+    """
+    A unit's code as Smart Attendance knows the class: the plain code, except for a second unit
+    with the same code (another name), which gets a short tag from its name: "DIIT 0275 (CA)". The
+    oldest unit with the code keeps the plain code, so the classes Smart Attendance already has
+    stay as they are. Attendance keeps each class by this code (at most 32 characters there).
+    """
+    from apps.units.models import Unit
+
+    letters = re.sub(r"\d.*$", "", compact(unit.code))[:4] or compact(unit.code)
+    same = [u for u in Unit.objects.filter(code__icontains=letters).only("id", "code", "name") if compact(u.code) == compact(unit.code)]
+    if len(same) < 2 or min(u.pk for u in same) == unit.pk:
+        return unit.code
+    others = {_tag(u.name) for u in same if u.pk != unit.pk}
+    tag = _tag(unit.name)
+    if tag in others:
+        tag = compact(unit.name)[:6] or str(unit.pk)
+    return f"{unit.code} ({tag})"
