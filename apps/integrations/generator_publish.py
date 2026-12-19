@@ -83,6 +83,7 @@ from apps.rooms.services.room_merge import room_key
 from apps.timetable.models import AcademicTerm, TimetablePublication, TimetableSlot
 from apps.timetable.services.allocation_service import LecturerDirectory
 from apps.units.models import Unit
+from apps.units.naming import says_nothing, same_name
 
 from .attendance_push import queue_timetable_changes, timetable_change_payload
 from .services import find_lecturer_account
@@ -354,6 +355,14 @@ def _department(smarttt_id: int | None, label: str, departments: dict[int, Depar
     return departments[smarttt_id]
 
 
+def _name_key(names_of: dict[str, list[str]], code: str, name: str) -> int:
+    """Which of a code's units (by name) a session is for: 0 when the code is one unit."""
+    for i, n in enumerate(names_of.get(code, [])):
+        if same_name(n, name):
+            return i
+    return 0
+
+
 def _wanted_slots(sessions: list[dict], created: _Created) -> dict[str, _Wanted]:
     departments: dict[int, Department] = {}
     units: dict[str, Unit] = {}
@@ -361,29 +370,55 @@ def _wanted_slots(sessions: list[dict], created: _Created) -> dict[str, _Wanted]
     programs: dict[tuple[str, int | None], Program] = {}
     rooms_by_code = {room_key(r.code): r for r in Room.objects.all()}
 
+    # Codes the timetable uses for more than one unit (different names): matched by name too.
+    names_of: dict[str, list[str]] = {}
+    for s in sessions:
+        known = names_of.setdefault(compact(s["unit_code"]), [])
+        if not any(same_name(n, s["unit_name"]) for n in known):
+            known.append(s["unit_name"])
+
     def unit_for(s: dict) -> Unit:
         code = compact(s["unit_code"])
-        if code in units:
-            return units[code]
+        name = s["unit_name"]
+        two = len(names_of.get(code, [])) > 1
+        key = f"{code}|{_name_key(names_of, code, name)}"
+        if key in units:
+            return units[key]
+
         unit = Unit.objects.filter(pk=s["unit_id"]).first() if s.get("unit_id") else None
+        if unit is not None and two and not same_name(unit.name, name):
+            unit = None  # the Generator's link is to the other unit with this code
         if unit is None:
             department = s["department"].get("smarttt_id")
             candidates = [u for u in Unit.objects.filter(code__iexact=s["unit_code"].strip())] or [
                 u for u in Unit.objects.all() if compact(u.code) == code
             ]
-            unit = next((u for u in candidates if u.department_id == department), None) or (
-                candidates[0] if len(candidates) == 1 else None
-            )
+            if not two:
+                unit = next((u for u in candidates if u.department_id == department), None) or (
+                    candidates[0] if len(candidates) == 1 else None
+                )
+            else:
+                # One code, two units: the one with this name; else one named only by its code
+                # (as a timetable upload leaves it), which then takes this name; else a new one.
+                taken = {u.pk for k, u in units.items() if k.startswith(f"{code}|")}
+                free = [u for u in candidates if u.pk not in taken]
+                named = [u for u in free if not says_nothing(u.name, u.code) and same_name(u.name, name)]
+                blank = [u for u in free if says_nothing(u.name, u.code)]
+                pick = named or blank
+                unit = next((u for u in pick if u.department_id == department), None) or (pick[0] if pick else None)
+                if unit is not None and not named:
+                    unit.name = name.strip()[:255]
+                    unit.save(update_fields=["name"])
         if unit is None:
             owner = _department(s["department"].get("smarttt_id"), s["department"].get("name") or s["unit_code"], departments)
             unit = Unit.objects.create(
                 code=s["unit_code"].strip(),
-                name=s["unit_name"].strip()[:255],
+                name=name.strip()[:255],
                 credit_hours=Decimal(s.get("weekly_hours") or 0),
                 department=owner,
             )
             created.units.append(unit.code)
-        units[code] = unit
+        units[key] = unit
         return unit
 
     def room_for(s: dict) -> Room:

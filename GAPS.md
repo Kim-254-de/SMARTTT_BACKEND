@@ -86,4 +86,8 @@ Use `B-` for items the backend should act on, and `F-` for items the frontend sh
 <!-- Add F-<n> entries here: endpoints or fields added, renamed or removed; changed error codes,
      enums, auth or limits; anything a screen now shows wrongly; anything you noticed in the UI. -->
 
-_Nothing yet._
+### F-1 · Low · One code can be two units; a student's units are matched by name too
+- **Raised:** 2026-12-19, backend   **Status:** done (no app change needed)
+- **What changed:** a department may have two units with one code and different names (units migration 0002: unique on department + code + name). The Generator publishes both (`generator/publish/` matches a session's unit by code, and by `unit_name` when the timetable uses the code for two units). Portal sync (`courses/sync/portal/`, `sync/manual/`) matches a registered unit by code and, when more than one unit has that code, by the portal's unit name, so a student gets only their own unit's classes. Lists of units (`my-courses/`, `schedule/me/` `units`) may show the same code twice, with different names.
+- **Why it matters:** screens that key lists by unit code should key by unit id.
+- **Done when:** nothing further.
